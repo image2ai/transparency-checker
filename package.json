@@ -1,0 +1,14 @@
+{
+  "name": "transparency-checker",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Count transparent pixels in PNG and WebP files, in the browser.",
+  "license": "MIT",
+  "scripts": {
+    "build": "node build.mjs",
+    "test": "node --test tests/core.test.mjs",
+    "test:browser": "node tests/browser.mjs"
+  },
+  "devDependencies": { "playwright": "1.66.1" }
+}
