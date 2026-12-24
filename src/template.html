@@ -1,0 +1,134 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>PNG Transparency Checker: Count Transparent Pixels in Your Browser</title>
+<meta name="description" content="Transparency checker for PNG and static WebP files. Count clear, partly clear and opaque pixels, and look for a painted checkerboard or a pale edge. Files stay in your browser.">
+<link rel="canonical" href="{{SITE}}">
+<meta property="og:type" content="website">
+<meta property="og:title" content="PNG Transparency Checker: Count Transparent Pixels in Your Browser">
+<meta property="og:description" content="Count clear, partly clear and opaque pixels in PNG and static WebP files. Files stay in your browser.">
+<meta property="og:url" content="{{SITE}}">
+<meta name="theme-color" content="#0d4a45">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%230d4a45'/%3E%3Cpath d='M7 7h9v9H7zM16 16h9v9h-9z' fill='%23fff'/%3E%3Cpath d='M16 7h9v9h-9z' fill='%23ff3d9a'/%3E%3C/svg%3E">
+<style>{{STYLE}}</style>
+</head>
+<body>
+<header class="mat">
+  <div class="wrap hero">
+    <div class="hero-text">
+      <h1>PNG Transparency Checker</h1>
+      <p>Check a PNG or static WebP for transparent pixels. This transparency checker counts them from the 8-bit image your browser decodes, so for 16-bit files the counts, and even whether any transparency is found, can differ from the original. It then flags a possible painted checkerboard or pale edge for you to confirm. Files stay in your browser.</p>
+    </div>
+    <div class="drop">
+      <p class="drop-lead">Drop images here</p>
+      <p class="drop-or">or paste one from the clipboard</p>
+      <button id="pick" class="primary" type="button">Choose images</button>
+      <button id="samples" class="plain" type="button">Try 3 sample images</button>
+      <input id="file" type="file" accept="image/png,image/webp,.png,.webp" multiple hidden>
+      <p class="drop-limit">PNG or static WebP. Up to 20 images, 25 MB and 40 million pixels each. Use a computer for large images.</p>
+    </div>
+  </div>
+
+  <section id="results" class="wrap results" aria-label="Results" hidden>
+    <p id="page-mode" class="page-mode" hidden>This browser cannot check images in the background. The page will freeze for a moment on each image, and the limit is 12 million pixels. If it stops responding, reload the page.</p>
+    <div class="board">
+      <div class="list">
+        <div class="list-head"><span id="summary" role="status"></span></div>
+        <ul id="rows"></ul>
+        <div class="list-foot">
+          <button id="export" class="plain" type="button" disabled>Download CSV</button>
+          <button id="clear" class="plain" type="button">Clear all</button>
+        </div>
+      </div>
+      <article id="detail" class="detail">
+        <div class="stage-wrap">
+          <div id="stage" class="stage" data-bg="white">
+            <canvas id="preview" role="img" hidden></canvas>
+            <span id="stage-text"></span>
+          </div>
+          <div class="swatches" role="group" aria-label="Preview background">
+            <button type="button" data-set-bg="white" aria-pressed="true"><i></i>White</button>
+            <button type="button" data-set-bg="black" aria-pressed="false"><i></i>Black</button>
+            <button type="button" data-set-bg="magenta" aria-pressed="false"><i></i>Magenta</button>
+          </div>
+        </div>
+        <div class="detail-body">
+          <p id="detail-name" class="detail-name"></p>
+          <h2 id="detail-verdict"></h2>
+          <div id="detail-text"></div>
+        </div>
+      </article>
+    </div>
+  </section>
+</header>
+
+<main class="wrap guide">
+  <section>
+    <h2>What the pixel counts mean</h2>
+    <p>Each pixel has an alpha value from 0 to 255. The tool sorts every pixel into one of three groups.</p>
+    <table>
+      <thead><tr><th>Group</th><th>Alpha</th><th>What you see</th></tr></thead>
+      <tbody>
+        <tr><td>Fully transparent</td><td>0</td><td>The background shows through completely.</td></tr>
+        <tr><td>Partly transparent</td><td>1 to 254</td><td>Soft edges, shadows, glass.</td></tr>
+        <tr><td>Opaque</td><td>255</td><td>The pixel covers the background.</td></tr>
+      </tbody>
+    </table>
+    <p>One pixel below 255 is enough for the answer “transparent pixels found”. A PNG can carry an alpha channel and still be fully opaque, so check the counts and not only the file type.</p>
+  </section>
+
+  <section>
+    <h2>Possible painted checkerboards</h2>
+    <p>Image editors show a gray and white checkerboard behind transparent areas. Some images have that pattern painted into the pixels. They look transparent in a thumbnail, but every pixel is opaque.</p>
+    <p>The tool looks at the corners and sides of the image for two gray tones that swap at a regular distance in both directions. A real chessboard or a checked cloth in gray can look the same to it, so the result says “possible”. Switch the preview to magenta: painted squares stay, real transparency turns magenta.</p>
+  </section>
+
+  <section>
+    <h2>Possible pale edges</h2>
+    <p>When a subject is cut out of a white background, a thin light line can stay around it. It is hard to see on white and easy to see on black.</p>
+    <p>The tool compares the first visible pixels along the cutout with the pixels further in. If enough of them are much paler, it says “possible”. A white sticker border gives the same result, and that may be what you want.</p>
+  </section>
+
+  <section class="wide">
+    <h2>Results on our test files</h2>
+    {{RESULTS}}
+  </section>
+
+  <section>
+    <h2>Limits</h2>
+    <ul>
+      <li>It reads PNG and static WebP. Animated files, JPEG, GIF, AVIF and SVG are not supported.</li>
+      <li>One image can have up to 25 MB, 8,192 pixels per side and 40 million pixels. One batch can have 20 images and 200 million pixels.</li>
+      <li>Counts come from the 8-bit image your browser decodes. 16-bit files are reduced to 8 bits first.</li>
+      <li>If a file has a rotation tag, width, height and positions describe the upright image.</li>
+      <li>Damaged files that we detect get no counts. For PNG, the page checks the checksum of every chunk, the data length and the row filters. For WebP, the page checks the file structure itself and relies on the browser for damage inside the image data. The page first opens two small damaged WebP files that it carries. If your browser opens one of them without reporting an error, every WebP result is marked “not verified”, because its counts may be wrong. A browser that rejects both can still miss other damage.</li>
+      <li>A check that gives no answer within 20 seconds is stopped, and the next image starts. This needs a browser with background workers. In other browsers the page can freeze, and then you have to reload it.</li>
+      <li>The list shows up to 40 files. The CSV also names up to 1,000 more as “Not checked (list is full)” and gives a number for the rest.</li>
+      <li>We opened the CSV only in LibreOffice, not in Excel or Numbers. A name that could be read as a formula, a date or a number gets an apostrophe in front.</li>
+      <li>We tested it in Chromium, Firefox and WebKit on a Mac. We did not test it on a real phone.</li>
+    </ul>
+  </section>
+
+  <section>
+    <h2>FAQ</h2>
+    <h3>Are my images uploaded?</h3>
+    <p>No. The page does all the work in your browser and sends no requests after it has loaded. There are no analytics on this page.</p>
+    <h3>Why does my PNG show a checkerboard in every app?</h3>
+    <p>The squares are probably painted into the image. Check it here and switch the preview to magenta. If the squares stay and the tool finds no transparent pixels, they are part of the picture.</p>
+    <h3>My file has an alpha channel. Why does it say no transparent pixels?</h3>
+    <p>An alpha channel can hold the value 255 for every pixel. Then the file supports transparency but does not use any.</p>
+    <h3>Can the hints be wrong?</h3>
+    <p>Yes. The pixel counts are exact for the decoded 8-bit image. The two hints are guesses from patterns, so look at the preview before you decide.</p>
+  </section>
+</main>
+
+<footer class="wrap">
+  <p>Built by Ethan Chen, Pix2AI Labs · <a href="https://image2ai.cloud/" target="_blank" rel="noopener">image2ai</a></p>
+</footer>
+<div class="drop-veil" aria-hidden="true"><span>Drop to check</span></div>
+<script id="core-source">{{CORE}}</script>
+<script>{{APP}}</script>
+</body>
+</html>
