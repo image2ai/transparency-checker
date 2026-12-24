@@ -1,0 +1,14 @@
+<p>Measured on December 23, 2026, on a Mac with an M4 Pro chip and 48 GB of memory, in Chromium 161, Firefox 162 and WebKit 27. A script wrote the right counts for each file before any browser opened it.</p>
+<div class="scroll"><table>
+<thead><tr><th>Test</th><th>Files</th><th>Result</th></tr></thead>
+<tbody>
+<tr><td>Counts, lowest alpha and visible area in 8-bit files</td><td>25</td><td>All equal to the script in all three browsers</td></tr>
+<tr><td>16-bit files</td><td>2</td><td>All three browsers round alpha to the nearest 8-bit value. 65,280 of 65,535 becomes 254, and 65,407 becomes 255.</td></tr>
+<tr><td>Rotation tags 1 to 8, PNG and WebP</td><td>16</td><td>All upright, with each corner in the right place</td></tr>
+<tr><td>Damaged, animated or renamed files</td><td>17</td><td>All reported without counts, except 2 damaged WebP files in WebKit, which are marked “not verified”</td></tr>
+<tr><td>Painted checkerboard hint</td><td>12 with, 12 without</td><td>Found 12 of 12. 0 false alarms in 12. 0 “cannot tell”.</td></tr>
+<tr><td>Pale edge hint</td><td>12 with, 12 without</td><td>Found 12 of 12. 0 false alarms in 12. 0 “cannot tell”.</td></tr>
+<tr><td>Time for one image, 4,000 × 3,000 pixels</td><td>1, five runs</td><td>0.36 seconds (middle value, Chromium)</td></tr>
+<tr><td>Time for a batch of 174 million pixels</td><td>20, five runs</td><td>5 seconds (middle value, Chromium)</td></tr>
+</tbody></table></div>
+<p>We made most of the hint images ourselves: cutouts on drawn checkerboards, cutouts with a white line left on, and look-alikes such as tiles, cloth, stripes and dots. Three checkerboard images came straight from an image model. Two AI models labeled the images without seeing the results. Real images can be harder.</p>
