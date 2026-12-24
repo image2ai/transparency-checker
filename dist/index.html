@@ -1,0 +1,1619 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>PNG Transparency Checker: Count Transparent Pixels in Your Browser</title>
+<meta name="description" content="Transparency checker for PNG and static WebP files. Count clear, partly clear and opaque pixels, and look for a painted checkerboard or a pale edge. Files stay in your browser.">
+<link rel="canonical" href="https://transparency-checker.pages.dev/">
+<meta property="og:type" content="website">
+<meta property="og:title" content="PNG Transparency Checker: Count Transparent Pixels in Your Browser">
+<meta property="og:description" content="Count clear, partly clear and opaque pixels in PNG and static WebP files. Files stay in your browser.">
+<meta property="og:url" content="https://transparency-checker.pages.dev/">
+<meta name="theme-color" content="#0d4a45">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%230d4a45'/%3E%3Cpath d='M7 7h9v9H7zM16 16h9v9h-9z' fill='%23fff'/%3E%3Cpath d='M16 7h9v9h-9z' fill='%23ff3d9a'/%3E%3C/svg%3E">
+<style>:root {
+  --mat: #0d4a45;
+  --mat-deep: #093733;
+  --line: rgba(190, 235, 222, .16);
+  --line-strong: rgba(190, 235, 222, .34);
+  --chalk: #e9f5f0;
+  --paper: #fff;
+  --ink: #14211f;
+  --soft: #52635f;
+  --rule: #d5dfdc;
+  --hot: #e0177a;
+  --amber: #8a5200;
+  --display: "Avenir Next Condensed", "Bahnschrift", "Roboto Condensed", "Arial Narrow", sans-serif;
+  --body: "Avenir Next", "Segoe UI Variable Text", "Segoe UI", "Noto Sans", sans-serif;
+  --mono: ui-monospace, "SF Mono", "Cascadia Mono", "Roboto Mono", monospace;
+}
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+body { margin: 0; color: var(--ink); background: #f3f7f5; font: 17px/1.6 var(--body); }
+.wrap { width: min(1120px, 100% - 40px); margin-inline: auto; }
+h1, h2, h3, h4, p { margin: 0; }
+button { font: inherit; cursor: pointer; }
+:focus-visible { outline: 3px solid var(--hot); outline-offset: 3px; }
+
+/* The cutting mat */
+.mat {
+  color: var(--chalk);
+  background:
+    linear-gradient(var(--line-strong) 1px, transparent 1px) 0 0 / 100px 100px,
+    linear-gradient(90deg, var(--line-strong) 1px, transparent 1px) 0 0 / 100px 100px,
+    linear-gradient(var(--line) 1px, transparent 1px) 0 0 / 20px 20px,
+    linear-gradient(90deg, var(--line) 1px, transparent 1px) 0 0 / 20px 20px,
+    var(--mat);
+  border-bottom: 10px solid var(--mat-deep);
+  padding: 64px 0 56px;
+}
+.hero { display: grid; grid-template-columns: 1.1fr 1fr; gap: 56px; align-items: center; }
+h1 { font: 700 clamp(42px, 6.2vw, 76px)/.95 var(--display); letter-spacing: -.01em; text-wrap: balance; }
+.hero-text p { margin-top: 22px; max-width: 58ch; background: var(--mat); box-shadow: 0 0 0 8px var(--mat); }
+.drop {
+  position: relative; background: var(--paper); color: var(--ink); padding: 40px 32px 28px; text-align: center;
+  transform: rotate(-1.1deg); box-shadow: 0 18px 34px rgba(0, 0, 0, .28);
+}
+.drop::before { content: ""; position: absolute; inset: 12px; border: 2px dashed #9fb3ad; pointer-events: none; }
+.drop > * { position: relative; }
+.drop-lead { font: 700 32px/1.1 var(--display); }
+.drop-or { color: var(--soft); margin: 6px 0 20px; }
+.primary { border: 0; background: var(--hot); color: #fff; font-weight: 600; padding: 13px 26px; border-radius: 3px; }
+.primary:hover { background: #bd0f64; }
+.plain { border: 1px solid #9fb3ad; background: #fff; color: var(--ink); padding: 12px 18px; border-radius: 3px; }
+.plain:hover:not(:disabled) { border-color: var(--ink); }
+.plain:disabled { color: #6f7f7b; cursor: default; }
+.drop .plain { margin-left: 8px; }
+.drop-limit { color: var(--soft); font-size: 14px; line-height: 1.45; margin: 20px auto 6px; max-width: 42ch; }
+
+/* Results */
+.has-files .mat { padding-top: 32px; }
+.has-files .hero { align-items: start; }
+.has-files h1 { font-size: 44px; }
+.has-files .hero-text p { font-size: 15px; line-height: 1.5; margin-top: 12px; }
+.has-files .drop { transform: none; padding: 26px 24px 18px; }
+.has-files .drop-limit { margin-top: 12px; }
+.results { margin-top: 36px; }
+.page-mode { background: #fff2cf; color: #4a3200; padding: 12px 16px; margin-bottom: 14px; }
+.board { display: grid; grid-template-columns: 290px 1fr; background: var(--paper); color: var(--ink); box-shadow: 0 18px 34px rgba(0, 0, 0, .28); }
+.list { border-right: 1px solid var(--rule); display: flex; flex-direction: column; min-width: 0; }
+.list-head { padding: 14px 18px; font-size: 14px; color: var(--soft); border-bottom: 1px solid var(--rule); min-height: 50px; }
+.list ul { list-style: none; margin: 0; padding: 0; overflow: auto; max-height: 640px; flex: 1; }
+.row {
+  display: grid; grid-template-columns: 14px 1fr; column-gap: 10px; width: 100%; text-align: left; align-items: center;
+  background: none; border: 0; border-bottom: 1px solid var(--rule); padding: 11px 18px; color: inherit;
+}
+.row:hover { background: #f1f6f4; }
+.row[aria-pressed="true"] { background: #e2efea; box-shadow: inset 4px 0 0 var(--mat); }
+.row:focus-visible { outline-offset: -3px; }
+.row-name { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-weight: 600; font-size: 15px; }
+.row-state { grid-column: 2; font-size: 13.5px; color: var(--soft); }
+.dot { width: 12px; height: 12px; border: 2px solid var(--mat); border-radius: 50%; }
+[data-tone="clear"] .dot { background: linear-gradient(135deg, var(--mat) 50%, transparent 50%); }
+[data-tone="solid"] .dot { background: var(--mat); }
+[data-tone="error"] .dot { border-color: var(--hot); border-radius: 0; transform: rotate(45deg) scale(.8); }
+[data-tone="busy"] .dot { border-color: #9fb3ad; }
+.list-foot { display: flex; gap: 8px; padding: 14px 18px; border-top: 1px solid var(--rule); }
+.list-foot .plain { padding: 8px 12px; font-size: 14px; }
+.detail { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.05fr); min-width: 0; }
+.stage-wrap { padding: 22px; }
+.stage { display: grid; place-items: center; aspect-ratio: 1; border: 1px solid var(--rule); color: var(--soft); padding: 14px; }
+.stage[data-bg="black"] { background: #000; color: #ccc; }
+.stage[data-bg="magenta"] { background: #f0f; color: #000; }
+.stage canvas { max-width: 100%; max-height: 100%; min-width: 0; min-height: 0; }
+.swatches { display: flex; margin-top: 12px; }
+.swatches button { flex: 1; display: flex; gap: 8px; align-items: center; justify-content: center; background: #fff; border: 1px solid #9fb3ad; margin-left: -1px; padding: 9px 4px; font-size: 14px; }
+.swatches button[aria-pressed="true"] { background: var(--ink); color: #fff; border-color: var(--ink); }
+.swatches i { width: 14px; height: 14px; border: 1px solid #7d8f8a; background: #fff; }
+[data-set-bg="black"] i { background: #000; }
+[data-set-bg="magenta"] i { background: #f0f; }
+.detail-body { padding: 24px 28px 28px 6px; min-width: 0; }
+.detail-name { font-size: 14px; color: var(--soft); overflow-wrap: anywhere; }
+.detail-body h2 { font: 700 30px/1.1 var(--display); margin: 4px 0 14px; }
+[data-tone="error"] h2 { color: #a80d58; }
+.note { background: #fff2cf; color: #4a3200; padding: 10px 14px; font-size: 14.5px; line-height: 1.5; margin-bottom: 14px; }
+.reason { color: var(--soft); }
+.bar { display: flex; height: 16px; border: 1px solid var(--ink); margin-bottom: 16px; }
+.bar .clear { background: #fff; }
+.bar .semi { background: repeating-linear-gradient(135deg, var(--mat) 0 3px, #fff 3px 6px); }
+.bar .opaque { background: var(--mat); }
+.facts { display: grid; grid-template-columns: repeat(3, 1fr); gap: 14px 16px; margin: 0; }
+.fact dt { font-size: 13.5px; line-height: 1.3; color: var(--soft); }
+.fact dd { margin: 2px 0 0; font: 600 16px/1.35 var(--mono); overflow-wrap: anywhere; }
+.fact small { display: block; font: 13px var(--mono); color: var(--soft); }
+.next { margin: 18px 0 0; }
+.next a { display: inline-block; background: var(--mat); color: #fff; font-weight: 600; padding: 11px 18px; border-radius: 3px; text-decoration: none; line-height: 1.35; }
+.next a:hover { background: var(--mat-deep); }
+.next span { display: block; font-size: 14px; color: var(--soft); margin-top: 6px; }
+.hints { margin-top: 20px; border-top: 1px solid var(--rule); padding-top: 14px; }
+.hints h3 { font: 700 19px var(--display); }
+.hint { margin-top: 10px; font-size: 15px; line-height: 1.5; }
+.hint h4 { font-size: 15px; }
+.hint[data-state="possible"] { background: #fdeaf3; padding: 10px 14px; }
+.hint[data-state="possible"] h4 { color: #a80d58; }
+.hint:not([data-state="possible"]) p { color: var(--soft); }
+
+/* Guide */
+.guide { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 52px 64px; padding: 68px 0 40px; }
+.guide h2 { font: 700 32px/1.1 var(--display); margin-bottom: 14px; }
+.guide h3 { font-size: 17px; margin: 18px 0 2px; }
+.guide p + p { margin-top: 12px; }
+.guide ul { margin: 0; padding-left: 20px; }
+.guide li + li { margin-top: 7px; }
+.guide .wide { grid-column: 1 / -1; }
+table { border-collapse: collapse; width: 100%; margin: 14px 0; font-size: 15px; line-height: 1.45; }
+th, td { text-align: left; padding: 8px 12px 8px 0; border-bottom: 1px solid var(--rule); vertical-align: top; }
+th { font-weight: 600; border-bottom: 2px solid var(--ink); }
+.scroll { overflow-x: auto; }
+footer { border-top: 1px solid var(--rule); padding: 22px 0 44px; color: var(--soft); font-size: 15px; }
+footer a { color: inherit; text-decoration: underline; text-underline-offset: 3px; }
+footer a:hover { color: var(--ink); }
+
+.drop-veil { position: fixed; inset: 0; display: none; place-items: center; background: rgba(9, 55, 51, .88); color: #fff; font: 700 52px var(--display); pointer-events: none; }
+.dragging .drop-veil { display: grid; }
+
+@media (max-width: 1000px) {
+  .hero { grid-template-columns: 1fr; gap: 34px; }
+  .board { grid-template-columns: 1fr; }
+  .list { border-right: 0; border-bottom: 1px solid var(--rule); }
+  .list ul { max-height: 250px; }
+}
+@media (max-width: 720px) {
+  .wrap { width: calc(100% - 28px); }
+  .mat { padding: 34px 0 32px; }
+  .drop { padding: 32px 22px 22px; transform: none; }
+  .drop .plain { margin: 10px 0 0; }
+  .drop .primary, .drop .plain { width: 100%; }
+  .detail { grid-template-columns: 1fr; }
+  .stage-wrap { padding: 16px 16px 0; }
+  .detail-body { padding: 18px 16px 24px; }
+  .facts { grid-template-columns: 1fr 1fr; }
+  .guide { grid-template-columns: 1fr; gap: 42px; padding-top: 46px; }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .drop { transition: transform .25s ease; }
+  .drop:hover { transform: rotate(0); }
+}
+</style>
+</head>
+<body>
+<header class="mat">
+  <div class="wrap hero">
+    <div class="hero-text">
+      <h1>PNG Transparency Checker</h1>
+      <p>Check a PNG or static WebP for transparent pixels. This transparency checker counts them from the 8-bit image your browser decodes, so for 16-bit files the counts, and even whether any transparency is found, can differ from the original. It then flags a possible painted checkerboard or pale edge for you to confirm. Files stay in your browser.</p>
+    </div>
+    <div class="drop">
+      <p class="drop-lead">Drop images here</p>
+      <p class="drop-or">or paste one from the clipboard</p>
+      <button id="pick" class="primary" type="button">Choose images</button>
+      <button id="samples" class="plain" type="button">Try 3 sample images</button>
+      <input id="file" type="file" accept="image/png,image/webp,.png,.webp" multiple hidden>
+      <p class="drop-limit">PNG or static WebP. Up to 20 images, 25 MB and 40 million pixels each. Use a computer for large images.</p>
+    </div>
+  </div>
+
+  <section id="results" class="wrap results" aria-label="Results" hidden>
+    <p id="page-mode" class="page-mode" hidden>This browser cannot check images in the background. The page will freeze for a moment on each image, and the limit is 12 million pixels. If it stops responding, reload the page.</p>
+    <div class="board">
+      <div class="list">
+        <div class="list-head"><span id="summary" role="status"></span></div>
+        <ul id="rows"></ul>
+        <div class="list-foot">
+          <button id="export" class="plain" type="button" disabled>Download CSV</button>
+          <button id="clear" class="plain" type="button">Clear all</button>
+        </div>
+      </div>
+      <article id="detail" class="detail">
+        <div class="stage-wrap">
+          <div id="stage" class="stage" data-bg="white">
+            <canvas id="preview" role="img" hidden></canvas>
+            <span id="stage-text"></span>
+          </div>
+          <div class="swatches" role="group" aria-label="Preview background">
+            <button type="button" data-set-bg="white" aria-pressed="true"><i></i>White</button>
+            <button type="button" data-set-bg="black" aria-pressed="false"><i></i>Black</button>
+            <button type="button" data-set-bg="magenta" aria-pressed="false"><i></i>Magenta</button>
+          </div>
+        </div>
+        <div class="detail-body">
+          <p id="detail-name" class="detail-name"></p>
+          <h2 id="detail-verdict"></h2>
+          <div id="detail-text"></div>
+        </div>
+      </article>
+    </div>
+  </section>
+</header>
+
+<main class="wrap guide">
+  <section>
+    <h2>What the pixel counts mean</h2>
+    <p>Each pixel has an alpha value from 0 to 255. The tool sorts every pixel into one of three groups.</p>
+    <table>
+      <thead><tr><th>Group</th><th>Alpha</th><th>What you see</th></tr></thead>
+      <tbody>
+        <tr><td>Fully transparent</td><td>0</td><td>The background shows through completely.</td></tr>
+        <tr><td>Partly transparent</td><td>1 to 254</td><td>Soft edges, shadows, glass.</td></tr>
+        <tr><td>Opaque</td><td>255</td><td>The pixel covers the background.</td></tr>
+      </tbody>
+    </table>
+    <p>One pixel below 255 is enough for the answer “transparent pixels found”. A PNG can carry an alpha channel and still be fully opaque, so check the counts and not only the file type.</p>
+  </section>
+
+  <section>
+    <h2>Possible painted checkerboards</h2>
+    <p>Image editors show a gray and white checkerboard behind transparent areas. Some images have that pattern painted into the pixels. They look transparent in a thumbnail, but every pixel is opaque.</p>
+    <p>The tool looks at the corners and sides of the image for two gray tones that swap at a regular distance in both directions. A real chessboard or a checked cloth in gray can look the same to it, so the result says “possible”. Switch the preview to magenta: painted squares stay, real transparency turns magenta.</p>
+  </section>
+
+  <section>
+    <h2>Possible pale edges</h2>
+    <p>When a subject is cut out of a white background, a thin light line can stay around it. It is hard to see on white and easy to see on black.</p>
+    <p>The tool compares the first visible pixels along the cutout with the pixels further in. If enough of them are much paler, it says “possible”. A white sticker border gives the same result, and that may be what you want.</p>
+  </section>
+
+  <section class="wide">
+    <h2>Results on our test files</h2>
+    <p>Measured on December 23, 2026, on a Mac with an M4 Pro chip and 48 GB of memory, in Chromium 161, Firefox 162 and WebKit 27. A script wrote the right counts for each file before any browser opened it.</p>
+<div class="scroll"><table>
+<thead><tr><th>Test</th><th>Files</th><th>Result</th></tr></thead>
+<tbody>
+<tr><td>Counts, lowest alpha and visible area in 8-bit files</td><td>25</td><td>All equal to the script in all three browsers</td></tr>
+<tr><td>16-bit files</td><td>2</td><td>All three browsers round alpha to the nearest 8-bit value. 65,280 of 65,535 becomes 254, and 65,407 becomes 255.</td></tr>
+<tr><td>Rotation tags 1 to 8, PNG and WebP</td><td>16</td><td>All upright, with each corner in the right place</td></tr>
+<tr><td>Damaged, animated or renamed files</td><td>17</td><td>All reported without counts, except 2 damaged WebP files in WebKit, which are marked “not verified”</td></tr>
+<tr><td>Painted checkerboard hint</td><td>12 with, 12 without</td><td>Found 12 of 12. 0 false alarms in 12. 0 “cannot tell”.</td></tr>
+<tr><td>Pale edge hint</td><td>12 with, 12 without</td><td>Found 12 of 12. 0 false alarms in 12. 0 “cannot tell”.</td></tr>
+<tr><td>Time for one image, 4,000 × 3,000 pixels</td><td>1, five runs</td><td>0.36 seconds (middle value, Chromium)</td></tr>
+<tr><td>Time for a batch of 174 million pixels</td><td>20, five runs</td><td>5 seconds (middle value, Chromium)</td></tr>
+</tbody></table></div>
+<p>We made most of the hint images ourselves: cutouts on drawn checkerboards, cutouts with a white line left on, and look-alikes such as tiles, cloth, stripes and dots. Three checkerboard images came straight from an image model. Two AI models labeled the images without seeing the results. Real images can be harder.</p>
+
+  </section>
+
+  <section>
+    <h2>Limits</h2>
+    <ul>
+      <li>It reads PNG and static WebP. Animated files, JPEG, GIF, AVIF and SVG are not supported.</li>
+      <li>One image can have up to 25 MB, 8,192 pixels per side and 40 million pixels. One batch can have 20 images and 200 million pixels.</li>
+      <li>Counts come from the 8-bit image your browser decodes. 16-bit files are reduced to 8 bits first.</li>
+      <li>If a file has a rotation tag, width, height and positions describe the upright image.</li>
+      <li>Damaged files that we detect get no counts. For PNG, the page checks the checksum of every chunk, the data length and the row filters. For WebP, the page checks the file structure itself and relies on the browser for damage inside the image data. The page first opens two small damaged WebP files that it carries. If your browser opens one of them without reporting an error, every WebP result is marked “not verified”, because its counts may be wrong. A browser that rejects both can still miss other damage.</li>
+      <li>A check that gives no answer within 20 seconds is stopped, and the next image starts. This needs a browser with background workers. In other browsers the page can freeze, and then you have to reload it.</li>
+      <li>The list shows up to 40 files. The CSV also names up to 1,000 more as “Not checked (list is full)” and gives a number for the rest.</li>
+      <li>We opened the CSV only in LibreOffice, not in Excel or Numbers. A name that could be read as a formula, a date or a number gets an apostrophe in front.</li>
+      <li>We tested it in Chromium, Firefox and WebKit on a Mac. We did not test it on a real phone.</li>
+    </ul>
+  </section>
+
+  <section>
+    <h2>FAQ</h2>
+    <h3>Are my images uploaded?</h3>
+    <p>No. The page does all the work in your browser and sends no requests after it has loaded. There are no analytics on this page.</p>
+    <h3>Why does my PNG show a checkerboard in every app?</h3>
+    <p>The squares are probably painted into the image. Check it here and switch the preview to magenta. If the squares stay and the tool finds no transparent pixels, they are part of the picture.</p>
+    <h3>My file has an alpha channel. Why does it say no transparent pixels?</h3>
+    <p>An alpha channel can hold the value 255 for every pixel. Then the file supports transparency but does not use any.</p>
+    <h3>Can the hints be wrong?</h3>
+    <p>Yes. The pixel counts are exact for the decoded 8-bit image. The two hints are guesses from patterns, so look at the preview before you decide.</p>
+  </section>
+</main>
+
+<footer class="wrap">
+  <p>Built by Ethan Chen, Pix2AI Labs · <a href="https://image2ai.cloud/" target="_blank" rel="noopener">image2ai</a></p>
+</footer>
+<div class="drop-veil" aria-hidden="true"><span>Drop to check</span></div>
+<script id="core-source">// Pure functions: no DOM, no network. Shared by the page, the worker and the Node tests.
+
+const LIMITS = {
+  fileBytes: 25 * 1024 * 1024,
+  side: 8192,
+  pixels: 40000000,
+  mainThreadPixels: 12000000,
+  batchFiles: 20,
+  batchPixels: 200000000,
+  timeoutMs: 20000,
+};
+
+const PNG_SIGNATURE = [137, 80, 78, 71, 13, 10, 26, 10];
+const PNG_DEPTHS = { 0: [1, 2, 4, 8, 16], 2: [8, 16], 3: [1, 2, 4, 8], 4: [8, 16], 6: [8, 16] };
+
+function tag(bytes, at) {
+  return String.fromCharCode(bytes[at], bytes[at + 1], bytes[at + 2], bytes[at + 3]);
+}
+
+function fail(status, reason) {
+  return { ok: false, status, reason };
+}
+
+// Reads the orientation tag (1 to 8) from a TIFF block. Anything unreadable counts as 1.
+function readOrientation(bytes, start, end) {
+  let at = start;
+  if (end - at >= 6 && tag(bytes, at) === 'Exif') at += 6;
+  if (end - at < 14) return 1;
+  const view = new DataView(bytes.buffer, bytes.byteOffset + at, end - at);
+  const mark = view.getUint16(0);
+  if (mark !== 0x4949 && mark !== 0x4d4d) return 1;
+  const little = mark === 0x4949;
+  if (view.getUint16(2, little) !== 42) return 1;
+  const ifd = view.getUint32(4, little);
+  if (ifd + 2 > view.byteLength) return 1;
+  const count = view.getUint16(ifd, little);
+  for (let i = 0; i < count; i += 1) {
+    const entry = ifd + 2 + i * 12;
+    if (entry + 12 > view.byteLength) return 1;
+    if (view.getUint16(entry, little) === 0x0112) {
+      // The tag must hold exactly one 16-bit number.
+      if (view.getUint16(entry + 2, little) !== 3 || view.getUint32(entry + 4, little) !== 1) return 1;
+      const value = view.getUint16(entry + 8, little);
+      return value >= 1 && value <= 8 ? value : 1;
+    }
+  }
+  return 1;
+}
+
+function joinParts(bytes, ranges) {
+  const total = ranges.reduce((sum, [a, b]) => sum + b - a, 0);
+  const out = new Uint8Array(total);
+  let at = 0;
+  for (const [a, b] of ranges) {
+    out.set(bytes.subarray(a, b), at);
+    at += b - a;
+  }
+  return out;
+}
+
+const CRC_TABLE = Array.from({ length: 256 }, (_, n) => {
+  let c = n;
+  for (let k = 0; k < 8; k += 1) c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1;
+  return c >>> 0;
+});
+
+function crc(bytes, from, to) {
+  let c = 0xffffffff;
+  for (let i = from; i < to; i += 1) c = CRC_TABLE[(c ^ bytes[i]) & 255] ^ (c >>> 8);
+  return (c ^ 0xffffffff) >>> 0;
+}
+
+// Rows the unpacked image data must have: [bytes per row, number of rows] for each pass.
+// Each row starts with one filter byte.
+function rowPlan(width, height, depth, color, interlaced) {
+  const bits = depth * { 0: 1, 2: 3, 3: 1, 4: 2, 6: 4 }[color];
+  const pass = (w, h) => [1 + Math.ceil((w * bits) / 8), w > 0 && h > 0 ? h : 0];
+  if (!interlaced) return [pass(width, height)];
+  return [[0, 0, 8, 8], [4, 0, 8, 8], [0, 4, 4, 8], [2, 0, 4, 4], [0, 2, 2, 4], [1, 0, 2, 2], [0, 1, 1, 2]]
+    .map(([x, y, dx, dy]) => pass(Math.ceil((width - x) / dx), Math.ceil((height - y) / dy)))
+    .filter(([, rows]) => rows > 0);
+}
+
+function parsePng(bytes) {
+  const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+  let at = 8;
+  let head = null;
+  let orientation = 1;
+  let hasPalette = false;
+  let ended = false;
+  let stripped = false;
+  const packed = [];
+  const keep = [[0, 8]];
+  while (at < bytes.length) {
+    if (at + 12 > bytes.length) return fail('corrupt', 'The file stops in the middle of a chunk.');
+    const length = view.getUint32(at);
+    const type = tag(bytes, at + 4);
+    const next = at + 12 + length;
+    const label = /^[A-Za-z]{4}$/.test(type) ? type : 'next';
+    if (next > bytes.length) return fail('corrupt', `The ${label} chunk is longer than the file.`);
+    // Every chunk is checked before anything in it is used, also the ones that only hold extra information.
+    if (crc(bytes, at + 4, next - 4) !== view.getUint32(next - 4)) return fail('corrupt', `The ${label} chunk does not match its checksum.`);
+    if (!head) {
+      if (type !== 'IHDR' || length !== 13) return fail('corrupt', 'The PNG header is missing or has the wrong size.');
+      head = { width: view.getUint32(at + 8), height: view.getUint32(at + 12), depth: bytes[at + 16], color: bytes[at + 17], interlace: bytes[at + 20] };
+      if (!head.width || !head.height) return fail('corrupt', 'The PNG header gives a size of zero.');
+      if (!(PNG_DEPTHS[head.color] || []).includes(head.depth)) return fail('corrupt', 'The PNG header has an invalid color type.');
+      if (bytes[at + 18] || bytes[at + 19] || head.interlace > 1) return fail('corrupt', 'The PNG header has an invalid method.');
+    }
+    if (type === 'acTL') return fail('unsupported', 'Animated PNG files are not supported.');
+    if (type === 'PLTE') hasPalette = true;
+    if (type === 'IDAT') {
+      packed.push([at + 8, next - 4]);
+    }
+    if (type === 'eXIf') {
+      orientation = readOrientation(bytes, at + 8, at + 8 + length);
+      stripped = true;
+    } else {
+      keep.push([at, next]);
+    }
+    at = next;
+    if (type === 'IEND') {
+      ended = true;
+      break;
+    }
+  }
+  if (!head) return fail('corrupt', 'The PNG header is missing.');
+  if (!packed.length) return fail('corrupt', 'The file has no image data.');
+  if (head.color === 3 && !hasPalette) return fail('corrupt', 'The PNG has no color table.');
+  if (!ended) return fail('corrupt', 'The file stops before the end marker.');
+  return {
+    ok: true, format: 'PNG', mime: 'image/png', width: head.width, height: head.height,
+    depth: head.depth, orientation, packed,
+    rowPlan: rowPlan(head.width, head.height, head.depth, head.color, head.interlace === 1),
+    // The browser never sees the orientation tag, so it cannot rotate the image. We apply it once ourselves.
+    clean: () => (stripped ? joinParts(bytes, keep) : bytes),
+  };
+}
+
+function parseWebp(bytes) {
+  const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+  const riffEnd = view.getUint32(4, true) + 8;
+  if (riffEnd > bytes.length) return fail('corrupt', 'The file is shorter than its header says.');
+  let at = 12;
+  let size = null;
+  let canvas = null;
+  let orientation = 1;
+  let stripped = false;
+  const keep = [[0, 12]];
+  while (at < riffEnd) {
+    if (at + 8 > riffEnd) return fail('corrupt', 'The file stops in the middle of a chunk.');
+    const type = tag(bytes, at);
+    const length = view.getUint32(at + 4, true);
+    const body = at + 8;
+    const next = body + length + (length % 2);
+    if (body + length > riffEnd) return fail('corrupt', 'A chunk is longer than the file.');
+    if (type === 'ANIM' || type === 'ANMF') return fail('unsupported', 'Animated WebP files are not supported.');
+    if (at === 12 && !['VP8X', 'VP8L', 'VP8 '].includes(type)) return fail('corrupt', 'The WebP does not start with an image header.');
+    if (type === 'VP8X') {
+      if (at !== 12) return fail('corrupt', 'The WebP header is in the wrong place.');
+      if (length < 10) return fail('corrupt', 'The WebP header is too short.');
+      if (bytes[body] & 2) return fail('unsupported', 'Animated WebP files are not supported.');
+      const u24 = (p) => bytes[p] | (bytes[p + 1] << 8) | (bytes[p + 2] << 16);
+      canvas = { width: u24(body + 4) + 1, height: u24(body + 7) + 1 };
+    } else if (type === 'VP8L') {
+      if (length < 5 || bytes[body] !== 0x2f) return fail('corrupt', 'The lossless WebP header is invalid.');
+      const bits = view.getUint32(body + 1, true);
+      size = { width: (bits & 0x3fff) + 1, height: ((bits >>> 14) & 0x3fff) + 1 };
+    } else if (type === 'VP8 ') {
+      if (length < 10 || bytes[body + 3] !== 0x9d || bytes[body + 4] !== 0x01 || bytes[body + 5] !== 0x2a) {
+        return fail('corrupt', 'The lossy WebP header is invalid.');
+      }
+      size = { width: view.getUint16(body + 6, true) & 0x3fff, height: view.getUint16(body + 8, true) & 0x3fff };
+    }
+    if (type === 'EXIF') {
+      orientation = readOrientation(bytes, body, body + length);
+      stripped = true;
+    } else {
+      keep.push([at, Math.min(next, riffEnd)]);
+    }
+    at = next;
+  }
+  if (!size) return fail('corrupt', 'The file has no image data.');
+  if (!size.width || !size.height) return fail('corrupt', 'The WebP header gives a size of zero.');
+  if (canvas && (canvas.width !== size.width || canvas.height !== size.height)) {
+    return fail('corrupt', 'The WebP headers give two different sizes.');
+  }
+  return {
+    ok: true, format: 'WebP', mime: 'image/webp', width: size.width, height: size.height, depth: 8, orientation,
+    clean: () => {
+      if (!stripped) return bytes;
+      const out = joinParts(bytes, keep);
+      new DataView(out.buffer).setUint32(4, out.length - 8, true);
+      if (canvas) out[20] &= ~8; // VP8X is always the first chunk, so its flags are at byte 20
+      return out;
+    },
+  };
+}
+
+function parseImage(bytes) {
+  if (bytes.length >= 8 && PNG_SIGNATURE.every((b, i) => bytes[i] === b)) return parsePng(bytes);
+  if (bytes.length >= 12 && tag(bytes, 0) === 'RIFF' && tag(bytes, 8) === 'WEBP') return parseWebp(bytes);
+  if (bytes[0] === 0xff && bytes[1] === 0xd8) return fail('unsupported', 'This is a JPEG file. JPEG has no transparency.');
+  if (bytes.length >= 4 && tag(bytes, 0) === 'GIF8') return fail('unsupported', 'GIF files are not supported.');
+  return fail('unsupported', 'This is not a PNG or WebP file.');
+}
+
+// Reads the size from the first 64 bytes, so big batches are planned without loading every file.
+// Gives 0 when there is no usable size. Such a file is rejected later without decoding.
+function peekPixels(b, maxPixels) {
+  const view = new DataView(b.buffer, b.byteOffset, b.byteLength);
+  let size = null;
+  if (b.length >= 24 && PNG_SIGNATURE.every((v, i) => b[i] === v) && tag(b, 12) === 'IHDR') {
+    size = [view.getUint32(16), view.getUint32(20)];
+    // An animated PNG says so in an acTL chunk before the image data. Look as far as these bytes go.
+    for (let at = 33; at + 8 <= b.length && tag(b, at + 4) !== 'IDAT'; at += 12 + view.getUint32(at)) {
+      if (tag(b, at + 4) === 'acTL') return 0;
+    }
+  } else if (b.length >= 25 && tag(b, 0) === 'RIFF' && tag(b, 8) === 'WEBP') {
+    const kind = tag(b, 12);
+    if (kind === 'VP8X' && b.length >= 30 && !(b[20] & 2)) {
+      size = [(b[24] | (b[25] << 8) | (b[26] << 16)) + 1, (b[27] | (b[28] << 8) | (b[29] << 16)) + 1];
+    } else if (kind === 'VP8L' && b[20] === 0x2f) {
+      const bits = view.getUint32(21, true);
+      size = [(bits & 0x3fff) + 1, ((bits >>> 14) & 0x3fff) + 1];
+    } else if (kind === 'VP8 ' && b.length >= 30 && b[23] === 0x9d && b[24] === 0x01 && b[25] === 0x2a) {
+      size = [view.getUint16(26, true) & 0x3fff, view.getUint16(28, true) & 0x3fff];
+    }
+  }
+  // Images over the single limit are never decoded, so they do not use up the batch.
+  return !size || checkSize(size[0], size[1], maxPixels) ? 0 : size[0] * size[1];
+}
+
+function checkSize(width, height, maxPixels) {
+  if (width > LIMITS.side || height > LIMITS.side) return `Longest side is over ${LIMITS.side.toLocaleString('en-US')} pixels.`;
+  if (width * height > maxPixels) return `Image is over ${(maxPixels / 1e6).toLocaleString('en-US')} million pixels.`;
+  return '';
+}
+
+function newStats() {
+  return { clear: 0, semi: 0, opaque: 0, min: 255, left: Infinity, top: Infinity, right: -1, bottom: -1 };
+}
+
+// Adds one strip of RGBA rows. y0 is the first row of the strip in the image.
+function addStrip(stats, data, width, rows, y0) {
+  let { clear, semi, min } = stats;
+  for (let y = 0; y < rows; y += 1) {
+    let first = -1;
+    let last = -1;
+    let p = y * width * 4 + 3;
+    for (let x = 0; x < width; x += 1, p += 4) {
+      const a = data[p];
+      if (a === 0) {
+        clear += 1;
+      } else {
+        if (a !== 255) semi += 1;
+        if (first < 0) first = x;
+        last = x;
+      }
+      if (a < min) min = a;
+    }
+    if (first >= 0) {
+      if (first < stats.left) stats.left = first;
+      if (last > stats.right) stats.right = last;
+      if (y0 + y < stats.top) stats.top = y0 + y;
+      stats.bottom = y0 + y;
+    }
+  }
+  stats.clear = clear;
+  stats.semi = semi;
+  stats.min = min;
+}
+
+// Turns a stored point into the upright position for an EXIF orientation value.
+function turnPoint(x, y, width, height, orientation) {
+  switch (orientation) {
+    case 2: return [width - 1 - x, y];
+    case 3: return [width - 1 - x, height - 1 - y];
+    case 4: return [x, height - 1 - y];
+    case 5: return [y, x];
+    case 6: return [height - 1 - y, x];
+    case 7: return [height - 1 - y, width - 1 - x];
+    case 8: return [y, width - 1 - x];
+    default: return [x, y];
+  }
+}
+
+function finishStats(stats, width, height, orientation) {
+  const total = width * height;
+  const turned = orientation >= 5;
+  let bounds = null;
+  if (stats.right >= 0) {
+    const a = turnPoint(stats.left, stats.top, width, height, orientation);
+    const b = turnPoint(stats.right, stats.bottom, width, height, orientation);
+    const left = Math.min(a[0], b[0]);
+    const top = Math.min(a[1], b[1]);
+    bounds = { left, top, width: Math.abs(a[0] - b[0]) + 1, height: Math.abs(a[1] - b[1]) + 1 };
+  }
+  return {
+    width: turned ? height : width,
+    height: turned ? width : height,
+    clear: stats.clear,
+    semi: stats.semi,
+    opaque: total - stats.clear - stats.semi,
+    minAlpha: stats.min,
+    transparent: stats.clear + stats.semi > 0,
+    bounds,
+  };
+}
+
+// ---- Hint 1: a checkerboard that may be painted into the pixels ----
+
+const CHECKER = { size: 512, minSide: 64, spread: 14, minGap: 5, maxGap: 120, minCell: 4, maxCell: 100, hit: 0.62, weak: 0.42, minCover: 0.3 };
+
+// Corners first, then the middle of each side: a painted background nearly always reaches the border.
+function checkerWindows(width, height) {
+  const w = Math.min(CHECKER.size, width);
+  const h = Math.min(CHECKER.size, height);
+  const xs = [0, Math.floor((width - w) / 2), width - w];
+  const ys = [0, Math.floor((height - h) / 2), height - h];
+  const seen = new Set();
+  const out = [];
+  for (const [i, j] of [[0, 0], [2, 0], [0, 2], [2, 2], [1, 0], [1, 2], [0, 1], [2, 1]]) {
+    const key = `${xs[i]},${ys[j]}`;
+    if (!seen.has(key)) {
+      seen.add(key);
+      out.push({ x: xs[i], y: ys[j], w, h });
+    }
+  }
+  return out;
+}
+
+// Scores one window from 0 to 1. A true checkerboard flips after one cell in both directions
+// and repeats after two, so stripes, gradients and plain backgrounds score low.
+function scoreChecker(data, w, h) {
+  const n = w * h;
+  const light = new Int16Array(n);
+  const hist = new Uint32Array(256);
+  let neutral = 0;
+  for (let i = 0, p = 0; i < n; i += 1, p += 4) {
+    const r = data[p];
+    const g = data[p + 1];
+    const b = data[p + 2];
+    if (data[p + 3] < 250 || Math.max(r, g, b) - Math.min(r, g, b) > CHECKER.spread) {
+      light[i] = -1;
+    } else {
+      const v = Math.round((r * 299 + g * 587 + b * 114) / 1000);
+      light[i] = v;
+      hist[v] += 1;
+      neutral += 1;
+    }
+  }
+  if (neutral < n * CHECKER.minCover) return { score: 0, cell: 0 };
+  // The two most common, clearly separate gray levels.
+  const bin = (v) => {
+    let s = 0;
+    for (let k = Math.max(0, v - 3); k <= Math.min(255, v + 3); k += 1) s += hist[k];
+    return s;
+  };
+  let one = 0;
+  let best = -1;
+  for (let v = 0; v < 256; v += 1) if (bin(v) > best) { best = bin(v); one = v; }
+  // Several values can share the best window, so move to its average gray level.
+  let weight = 0;
+  for (let k = Math.max(0, one - 3); k <= Math.min(255, one + 3); k += 1) weight += k * hist[k];
+  one = Math.round(weight / best);
+  let two = -1;
+  let second = 0;
+  for (let v = 0; v < 256; v += 1) {
+    const gap = Math.abs(v - one);
+    if (gap >= CHECKER.minGap && gap <= CHECKER.maxGap) {
+      let s = 0;
+      for (let k = Math.max(0, v - 3); k <= Math.min(255, v + 3); k += 1) if (Math.abs(k - one) > gap / 2) s += hist[k];
+      if (s > second) { second = s; two = v; }
+    }
+  }
+  if (two < 0 || best + second < n * CHECKER.minCover || second < best * 0.25) return { score: 0, cell: 0 };
+  const mid = (one + two) / 2;
+  const reach = Math.max(4, Math.abs(one - two) * 0.75);
+  const sign = new Int8Array(n);
+  let used = 0;
+  for (let i = 0; i < n; i += 1) {
+    const v = light[i];
+    if (v >= 0 && (Math.abs(v - one) <= reach || Math.abs(v - two) <= reach)) {
+      sign[i] = v > mid ? 1 : -1;
+      used += 1;
+    }
+  }
+  const cover = used / n;
+  const corr = (dx, dy) => {
+    const step = Math.max(1, Math.floor(Math.sqrt(((w - dx) * (h - dy)) / 2500)));
+    let sum = 0;
+    let pairs = 0;
+    for (let y = 0; y < h - dy; y += step) {
+      for (let x = (y * 7) % step; x < w - dx; x += step) {
+        const a = sign[y * w + x];
+        const b = sign[(y + dy) * w + x + dx];
+        if (a && b) { sum += a * b; pairs += 1; }
+      }
+    }
+    return pairs < 200 ? 0 : sum / pairs;
+  };
+  let score = 0;
+  let cell = 0;
+  const top = Math.min(CHECKER.maxCell, Math.floor((Math.min(w, h) - 1) / 3));
+  for (let c = CHECKER.minCell; c <= top; c += 1) {
+    const ax = -corr(c, 0);
+    if (ax <= score) continue;
+    const ay = -corr(0, c);
+    if (ay <= score) continue;
+    const s = Math.min(ax, ay, corr(c, c), corr(2 * c, 0), corr(0, 2 * c));
+    // Three or five cells apart looks like one cell apart, so a larger cell must be clearly better.
+    if (s > (c - cell <= 2 ? score : score * 1.07)) { score = s; cell = c; }
+  }
+  return { score, cell, cover };
+}
+
+function judgeChecker(width, height, scores) {
+  if (Math.min(width, height) < CHECKER.minSide) return { state: 'unsure', reason: 'The image is too small to judge.' };
+  const hits = scores.filter((s) => s.score >= CHECKER.hit);
+  const need = scores.length >= 4 ? 2 : 1;
+  if (hits.length >= need) {
+    const cells = hits.map((s) => s.cell).sort((a, b) => a - b);
+    return { state: 'possible', cell: cells[Math.floor(cells.length / 2)] };
+  }
+  if (hits.length || scores.filter((s) => s.score >= CHECKER.weak).length >= need) {
+    return { state: 'unsure', reason: 'There is a faint regular pattern, but not enough of it to judge.' };
+  }
+  return { state: 'none' };
+}
+
+// ---- Hint 2: a pale line left around a cutout ----
+
+const EDGE = { alpha: 32, near: [1, 2], inner: [7, 14], lift: 28, pale: 165, spread: 40, minSamples: 60, share: 0.45, weak: 0.33 };
+
+const EDGE_MARGIN = EDGE.inner[EDGE.inner.length - 1] + 1;
+
+function newEdges() {
+  return { samples: 0, pale: 0 };
+}
+
+function edgeSample(edges, data, at, step) {
+  let near = 0;
+  let nearMax = 0;
+  let nearMin = 255;
+  for (const k of EDGE.near) {
+    const p = at + k * step;
+    const r = data[p];
+    const g = data[p + 1];
+    const b = data[p + 2];
+    near += (r * 299 + g * 587 + b * 114) / 1000;
+    nearMax = Math.max(nearMax, r, g, b);
+    nearMin = Math.min(nearMin, r, g, b);
+  }
+  near /= EDGE.near.length;
+  let drop = Infinity;
+  for (const k of EDGE.inner) {
+    const p = at + k * step;
+    drop = Math.min(drop, near - (data[p] * 299 + data[p + 1] * 587 + data[p + 2] * 114) / 1000);
+  }
+  edges.samples += 1;
+  if (drop >= EDGE.lift && near >= EDGE.pale && nearMax - nearMin <= EDGE.spread) edges.pale += 1;
+}
+
+// Walks some rows and columns of a strip. Each time the image goes from clear to visible,
+// it compares the first visible pixels with the pixels further in.
+// data holds extra rows above and below the strip (EDGE_MARGIN), so the result does not depend on
+// where the strips are cut. Only edges that start in rows from..to-1 count. y0 is the image row of row 0.
+function addEdges(edges, data, width, rows, every, from = 0, to = rows, y0 = 0) {
+  const deep = EDGE.inner[EDGE.inner.length - 1];
+  const walk = (start, step, count, firstRow = -1, dy = 0) => {
+    let since = -1; // visible pixels since the last clear one; -1 means none seen yet
+    for (let i = 0, p = start; i < count; i += 1, p += step) {
+      if (data[p + 3] < EDGE.alpha) {
+        since = 0;
+      } else if (since >= 0) {
+        since += 1;
+        if (since === deep + 1) {
+          const row = firstRow + (i - deep) * dy;
+          if (!dy || (row >= from && row < to)) edgeSample(edges, data, p - deep * step, step);
+        }
+      }
+    }
+  };
+  for (let y = from + ((every - ((y0 + from) % every)) % every); y < to; y += every) {
+    walk(y * width * 4, 4, width);
+    walk((y * width + width - 1) * 4, -4, width);
+  }
+  for (let x = 0; x < width; x += every) {
+    walk(x * 4, width * 4, rows, 0, 1);
+    walk(((rows - 1) * width + x) * 4, -width * 4, rows, rows - 1, -1);
+  }
+}
+
+function judgeEdges(edges, transparent) {
+  if (!transparent) return { state: 'none', reason: 'No transparent area, so there is no cutout edge.' };
+  if (edges.samples < EDGE.minSamples) return { state: 'unsure', reason: 'There is too little cutout edge to judge.' };
+  const share = edges.pale / edges.samples;
+  if (share >= EDGE.share) return { state: 'possible', share };
+  if (share >= EDGE.weak) return { state: 'unsure', share, reason: 'Parts of the edge are pale, but not enough to judge.' };
+  return { state: 'none', share };
+}
+
+// ---- CSV ----
+
+const STATUS_TEXT = {
+  waiting: 'Waiting',
+  working: 'Checking',
+  done: 'Done',
+  unsupported: 'Format not supported',
+  corrupt: 'File is damaged',
+  undecodable: 'Browser could not decode it',
+  tooLarge: 'Over the limit for one image',
+  overBatch: 'Over the limit for one batch',
+  interrupted: 'Check was interrupted',
+  notListed: 'Not checked (list is full)',
+};
+
+const HINT_TEXT = { possible: 'possible', none: 'not found', unsure: 'cannot tell' };
+
+const CSV_COLUMNS = [
+  'file', 'format', 'width', 'height', 'status',
+  'transparent_pixels_8bit', 'semi_transparent_pixels_8bit', 'opaque_pixels_8bit',
+  'transparency_detected_8bit', 'lowest_alpha_8bit',
+  'visible_left', 'visible_top', 'visible_width', 'visible_height',
+  'possible_checkerboard', 'possible_pale_edge',
+];
+
+function safeName(name) {
+  // eslint-disable-next-line no-control-regex
+  const text = String(name).replace(/[\u0000-\u001f\u007f-\u009f\u200e\u200f\u202a-\u202e\u2066-\u2069]/g, ' ').trim();
+  // Without an image extension, a name such as 2026-12-23 or 00123 would turn into a date or a number.
+  const plain = /\.(a?png|webp|jpe?g|gif|avif|bmp|svg|tiff?)$/i.test(text) && !/^[=+\-@\uff1d\uff0b\uff0d\uff20]/.test(text);
+  return plain ? text : `'${text}`;
+}
+
+function csvCell(value) {
+  const text = value === undefined || value === null ? '' : String(value);
+  return /[",\r\n;\t]/.test(text) || /^'/.test(text) ? `"${text.replace(/"/g, '""')}"` : text;
+}
+
+// unlisted holds the names of files that did not fit in the list. unnamed is how many more there were.
+function toCsv(items, unlisted = [], unnamed = 0) {
+  const rows = [CSV_COLUMNS];
+  for (const item of [...items, ...unlisted.map((name) => ({ name, status: 'notListed' }))]) {
+    const r = item.status === 'done' ? item.result : null;
+    const b = r && r.bounds;
+    rows.push([
+      safeName(item.name), item.format, item.width, item.height, item.unverified ? 'Done (file not verified)' : STATUS_TEXT[item.status],
+      ...(r
+        ? [r.clear, r.semi, r.opaque, r.clear + r.semi > 0 ? 'yes' : 'no', r.minAlpha,
+          b ? b.left : 'none', b ? b.top : 'none', b ? b.width : 'none', b ? b.height : 'none',
+          HINT_TEXT[r.checker.state], HINT_TEXT[r.edge.state]]
+        : Array(11).fill('')),
+    ]);
+  }
+  if (unnamed) rows.push([`More files: ${unnamed}`, '', '', '', STATUS_TEXT.notListed, ...Array(11).fill('')]);
+  return `\ufeff${rows.map((row) => row.map(csvCell).join(',')).join('\r\n')}\r\n`;
+}
+
+// Decides which files fit in the batch, in the order they were added.
+function planBatch(sizes, limits = LIMITS) {
+  let pixels = 0;
+  return sizes.map((size, i) => {
+    if (i >= limits.batchFiles) return false;
+    if (!size) return true;
+    if (pixels + size > limits.batchPixels) return false;
+    pixels += size;
+    return true;
+  });
+}
+
+// Decodes one image and measures it. Runs in the worker, or on the page if workers are missing.
+
+const PREVIEW_SIDE = 720;
+
+function makeCanvas(width, height) {
+  if (typeof OffscreenCanvas !== 'undefined') return new OffscreenCanvas(width, height);
+  const canvas = document.createElement('canvas');
+  canvas.width = width;
+  canvas.height = height;
+  return canvas;
+}
+
+function readContext(width, height) {
+  const context = makeCanvas(width, height).getContext('2d', { willReadFrequently: true, colorSpace: 'srgb' });
+  if (!context) throw new Error('no canvas');
+  context.globalCompositeOperation = 'copy';
+  return context;
+}
+
+// Some privacy modes change canvas data a little. Then exact counts are not possible.
+function canvasIsExact() {
+  const context = readContext(256, 64);
+  const image = context.createImageData(256, 64);
+  const { data } = image;
+  for (let i = 0; i < data.length; i += 4) {
+    const alpha = (i / 4) % 256;
+    data.set([200, 100, 50, i < data.length / 2 ? alpha : 255], i);
+  }
+  context.putImageData(image, 0, 0);
+  const back = context.getImageData(0, 0, 256, 64).data;
+  // Colors of partly clear pixels may be rounded, so only their alpha has to match.
+  return back.every((value, i) => (i % 4 < 3 && data[i | 3] !== 255) || value === data[i]);
+}
+
+function drawPreview(bitmap, width, height, orientation) {
+  const turned = orientation >= 5;
+  const scale = Math.min(1, PREVIEW_SIDE / Math.max(width, height));
+  const w = Math.max(1, Math.round(width * scale));
+  const h = Math.max(1, Math.round(height * scale));
+  const canvas = makeCanvas(turned ? h : w, turned ? w : h);
+  const context = canvas.getContext('2d');
+  const turn = {
+    2: [-1, 0, 0, 1, w, 0], 3: [-1, 0, 0, -1, w, h], 4: [1, 0, 0, -1, 0, h], 5: [0, 1, 1, 0, 0, 0],
+    6: [0, 1, -1, 0, h, 0], 7: [0, -1, -1, 0, h, w], 8: [0, -1, 1, 0, 0, w],
+  }[orientation];
+  if (turn) context.setTransform(...turn);
+  context.imageSmoothingQuality = 'high';
+  context.drawImage(bitmap, 0, 0, w, h);
+  return canvas.transferToImageBitmap ? canvas.transferToImageBitmap() : canvas;
+}
+
+// Some browsers show a damaged PNG as empty or half empty instead of failing. So we unpack the
+// data once ourselves and check its length and the filter byte of each row (0 to 4).
+// The unpacker also checks the checksum at the end.
+async function pngDataIsWhole(bytes, head) {
+  let unpacker;
+  try {
+    unpacker = new DecompressionStream('deflate');
+  } catch {
+    return false;
+  }
+  const writer = unpacker.writable.getWriter();
+  const feed = (async () => {
+    for (const [from, to] of head.packed) {
+      for (let at = from; at < to; at += 262144) await writer.write(bytes.subarray(at, Math.min(to, at + 262144)));
+    }
+    await writer.close();
+  })();
+  feed.catch(() => {});
+  const reader = unpacker.readable.getReader();
+  const total = head.rowPlan.reduce((sum, [bytesPerRow, rows]) => sum + bytesPerRow * rows, 0);
+  let length = 0;
+  let pass = 0;
+  let row = 0;
+  let nextFilter = 0;
+  try {
+    for (let part = await reader.read(); !part.done; part = await reader.read()) {
+      const end = length + part.value.length;
+      let bad = end > total;
+      while (!bad && nextFilter < end && pass < head.rowPlan.length) {
+        bad = part.value[nextFilter - length] > 4;
+        nextFilter += head.rowPlan[pass][0];
+        row += 1;
+        if (row === head.rowPlan[pass][1]) {
+          pass += 1;
+          row = 0;
+        }
+      }
+      if (bad) {
+        reader.cancel().catch(() => {});
+        return false;
+      }
+      length = end;
+    }
+    await feed;
+  } catch {
+    return false;
+  }
+  return length === total;
+}
+
+// Two small WebP files that are cut off inside. A browser that opens one of them
+// does not tell us about damage, so its WebP results are marked as not verified.
+const DAMAGED_WEBP = ['UklGRsgAAABXRUJQVlA4TLwAAAAvB8ABEP/hRgAAQjkbGzKnGu2a+by+4s09wLZt9w03EQAgEe7uOmkOjo0CtCMJGXSW2Xl3ObcBAJBNbNt4wmcnF+QDdmon2yYcCwAIVNm23R0adQHbOIX3JrvJdmOjOTbWtw/g/0I8w8IsvMEc6LH3/9zIf9qy3X08Fh9iUWmaGH7x0Oc54Btf4dP6VJqrn59dgC3fsRhAnNfb2rYqAGFFx+7KrxF/6L2vDymMvtlKC6Kz8uGySDl+vGzXTQ==', 'UklGRlgAAABXRUJQVlA4IEwAAABwAwCdASoQABAABUB8JbACdH8I//bf9kbf90vjPHA/kAk42SAA+xhzGV993M7PytUytIYW5/IlM3B6fj10SCHNvX5AaNGxZb2OYLcf'];
+let webpCheck = null;
+function browserReportsBadWebp() {
+  webpCheck ||= Promise.all(DAMAGED_WEBP.map(async (text) => {
+    const bytes = Uint8Array.from(atob(text), (c) => c.charCodeAt(0));
+    try {
+      (await createImageBitmap(new Blob([bytes], { type: 'image/webp' }))).close();
+      return false;
+    } catch {
+      return true;
+    }
+  })).then((all) => all.every(Boolean));
+  return webpCheck;
+}
+
+function hasClearRow(data, width, from, to) {
+  for (let p = from * width * 4 + 3; p < to * width * 4; p += 4) if (data[p] < EDGE.alpha) return true;
+  return false;
+}
+
+async function checkImage(file, maxPixels) {
+  if (file.size > LIMITS.fileBytes) return { status: 'tooLarge', reason: 'File is over 25 MB.' };
+  let bytes = new Uint8Array(await file.arrayBuffer());
+  const head = parseImage(bytes);
+  if (!head.ok) return { status: head.status, reason: head.reason };
+  const { format, width, height, depth, orientation } = head;
+  const turned = orientation >= 5;
+  const base = { format, width: turned ? height : width, height: turned ? width : height, depth };
+  const over = checkSize(width, height, maxPixels);
+  if (over) return { ...base, status: 'tooLarge', reason: over };
+  if (!canvasIsExact()) {
+    return { ...base, status: 'undecodable', reason: 'This browser changes canvas data for privacy, so exact counts are not possible here.' };
+  }
+
+  const broken = { ...base, status: 'undecodable', reason: 'The file looks complete, but the image data inside cannot be read.' };
+  if (format === 'PNG' && typeof DecompressionStream === 'undefined') {
+    return { ...base, status: 'undecodable', reason: 'This browser cannot unpack PNG data. Please use a newer browser.' };
+  }
+  if (format === 'PNG' && !(await pngDataIsWhole(bytes, head))) return broken;
+  let bitmap;
+  try {
+    const blob = new Blob([head.clean()], { type: head.mime });
+    bytes = null;
+    bitmap = await createImageBitmap(blob);
+  } catch {
+    return broken;
+  }
+  try {
+    if (bitmap.width !== width || bitmap.height !== height) {
+      return { ...base, status: 'undecodable', reason: 'The browser gave the image a different size from its header.' };
+    }
+    const rows = Math.min(height, Math.max(64, Math.floor(1500000 / width)));
+    const context = readContext(width, Math.min(height, rows + 2 * EDGE_MARGIN));
+    const stats = newStats();
+    const edges = newEdges();
+    const every = Math.max(1, Math.floor(Math.max(width, height) / 700));
+    for (let y = 0; y < height; y += rows) {
+      const count = Math.min(rows, height - y);
+      const top = Math.max(0, y - EDGE_MARGIN);
+      const all = Math.min(height, y + count + EDGE_MARGIN) - top;
+      const from = y - top;
+      context.drawImage(bitmap, 0, -top);
+      const { data } = context.getImageData(0, 0, width, all);
+      const before = stats.clear + stats.semi;
+      addStrip(stats, data.subarray(from * width * 4, (from + count) * width * 4), width, count, y);
+      if (stats.clear + stats.semi > before || hasClearRow(data, width, 0, from) || hasClearRow(data, width, from + count, all)) {
+        addEdges(edges, data, width, all, every, from, from + count, top);
+      }
+    }
+    const result = finishStats(stats, width, height, orientation);
+
+    const windows = checkerWindows(width, height);
+    const small = readContext(windows[0].w, windows[0].h);
+    const scores = windows.map(({ x, y, w, h }) => {
+      small.drawImage(bitmap, -x, -y);
+      return scoreChecker(small.getImageData(0, 0, w, h).data, w, h);
+    });
+    result.checker = judgeChecker(width, height, scores);
+    result.edge = judgeEdges(edges, result.transparent);
+    const unverified = format === 'WebP' && !(await browserReportsBadWebp());
+    let preview = null;
+    try {
+      preview = drawPreview(bitmap, width, height, orientation);
+    } catch { /* the counts are still right, so the page only says that there is no preview */ }
+    return { ...base, status: 'done', unverified, result, preview };
+  } finally {
+    bitmap.close();
+  }
+}
+
+// Used only inside the worker.
+function serveWorker() {
+  self.onmessage = async ({ data }) => {
+    let reply;
+    try {
+      reply = await checkImage(data.file, data.maxPixels);
+    } catch {
+      reply = { status: 'interrupted', reason: 'The browser stopped this check, probably for lack of memory.' };
+    }
+    self.postMessage({ id: data.id, reply }, reply.preview ? [reply.preview] : []);
+  };
+  let ready = false;
+  try {
+    ready = typeof createImageBitmap === 'function' && typeof DecompressionStream === 'function' && Boolean(readContext(1, 1));
+  } catch { /* no canvas in workers: the page takes over */ }
+  self.postMessage({ ready });
+}
+</script>
+<script>// Page logic: file input, queue, results and export.
+
+const LINK = 'https://image2ai.cloud/tools/transparent-background-maker';
+const $ = (id) => document.getElementById(id);
+const number = (n) => n.toLocaleString('en-US');
+
+const items = [];
+let nextId = 1;
+let selected = null;
+let running = false;
+
+// ---- Worker ----
+
+let worker = null;
+let stopCheck = null; // ends the check that is running in the worker
+let workerMode = typeof Worker === 'function' ? 'worker' : 'page';
+
+let starting = null;
+
+// Resolves when the worker is ready, or when the page has to do the work itself.
+function startWorker() {
+  if (worker || workerMode === 'page') return Promise.resolve();
+  starting ||= new Promise((resolve) => {
+    let url = '';
+    let fresh = null;
+    let timer = 0;
+    const end = (ready) => {
+      clearTimeout(timer);
+      if (url) URL.revokeObjectURL(url);
+      if (fresh) {
+        fresh.onmessage = null;
+        fresh.onerror = null;
+        if (!ready) fresh.terminate();
+      }
+      if (ready) {
+        worker = fresh;
+      } else {
+        workerMode = 'page';
+        planAgain();
+      }
+      starting = null;
+      resolve();
+    };
+    try {
+      const source = `${$('core-source').textContent}\nserveWorker();`;
+      url = URL.createObjectURL(new Blob([source], { type: 'text/javascript' }));
+      fresh = new Worker(url);
+      fresh.onmessage = ({ data }) => end(Boolean(data.ready));
+      fresh.onerror = (event) => {
+        event.preventDefault();
+        end(false);
+      };
+      timer = setTimeout(end, 5000, false);
+    } catch {
+      end(false);
+    }
+  });
+  return starting;
+}
+
+function askWorker(item) {
+  return new Promise((resolve) => {
+    const mine = worker;
+    let timer = 0;
+    const end = (reply) => {
+      clearTimeout(timer);
+      mine.onmessage = null;
+      mine.onerror = null;
+      mine.onmessageerror = null;
+      stopCheck = null;
+      resolve(reply);
+    };
+    const stop = (reason) => {
+      mine.terminate();
+      worker = null;
+      end({ status: 'interrupted', reason });
+    };
+    mine.onmessage = ({ data }) => {
+      if (data.id === item.id) end(data.reply);
+    };
+    mine.onerror = (event) => {
+      event.preventDefault();
+      stop('The check stopped with an error.');
+    };
+    mine.onmessageerror = () => stop('The check stopped with an error.');
+    timer = setTimeout(stop, LIMITS.timeoutMs, 'No answer after 20 seconds, so this check was stopped.');
+    stopCheck = stop;
+    try {
+      mine.postMessage({ id: item.id, file: item.file, maxPixels: LIMITS.pixels });
+    } catch {
+      stop('The browser could not hand over this file.');
+    }
+  });
+}
+
+async function checkItem(item) {
+  await startWorker();
+  if (!items.includes(item)) return null; // the list was cleared while the worker started
+  if (workerMode === 'worker') return askWorker(item);
+  $('page-mode').hidden = false;
+  // Let the page paint "Checking" before it blocks.
+  await new Promise((resolve) => requestAnimationFrame(() => setTimeout(resolve, 0)));
+  return checkImage(item.file, LIMITS.mainThreadPixels);
+}
+
+// An error while drawing must not stop the queue, the summary or the export.
+function attempt(draw, item) {
+  try {
+    draw(item);
+  } catch (error) {
+    console.error(error);
+  }
+}
+
+// If the detail view fails, the last image's numbers must not stay under the new name.
+function showDetail() {
+  try {
+    renderDetail();
+  } catch (error) {
+    console.error(error);
+    attempt(detailFailed);
+  }
+}
+
+// Says only that the details are missing. It makes no statement about a result, the list or the CSV:
+// those depend on this image and on the rest of the batch, and the list shows them on its own.
+function detailFailed() {
+  $('detail').dataset.tone = 'error';
+  $('detail-name').textContent = selected ? selected.name : '';
+  $('detail-verdict').textContent = 'Details unavailable';
+  $('detail-text').replaceChildren(el('p', 'reason', 'The page could not show the details of this image. Look at its row in the list instead.'));
+  $('preview').hidden = true;
+  $('stage-text').hidden = false;
+  $('stage-text').textContent = 'No preview';
+}
+
+function refresh(item) {
+  attempt(renderRow, item);
+  if (selected === item) showDetail();
+  attempt(renderSummary);
+}
+
+async function run() {
+  if (running) return;
+  running = true;
+  try {
+    for (let item = items.find((i) => i.status === 'waiting'); item; item = items.find((i) => i.status === 'waiting')) {
+      item.status = 'working';
+      refresh(item);
+      const reply = await checkItem(item).catch(() => ({ status: 'interrupted', reason: 'The browser stopped this check, probably for lack of memory.' }));
+      if (items.includes(item)) {
+        Object.assign(item, reply);
+        item.file = null;
+        refresh(item);
+      } else {
+        reply?.preview?.close?.();
+      }
+    }
+  } finally {
+    running = false;
+  }
+}
+
+// ---- Adding files ----
+
+const MAX_ROWS = 40; // rows past the batch limit are only listed up to here
+const MAX_NAMES = 1000; // names of files past those rows, kept for the CSV
+
+let adding = Promise.resolve();
+let clears = 0;
+
+const nameOf = (file) => file.name || 'pasted image.png';
+
+// Pixels an image takes from the batch. The page has a lower limit for one image than the worker,
+// and an image over that limit is never decoded, so it takes nothing.
+const cost = (pixels) => (workerMode === 'page' && pixels > LIMITS.mainThreadPixels ? 0 : pixels);
+
+// Gives each image a place in the batch if its pixels fit next to those already used.
+function giveRoom(list, used) {
+  const fits = planBatch([used, ...list.map((i) => i.pixels)], { ...LIMITS, batchFiles: Infinity }).slice(1);
+  list.forEach((item, i) => {
+    item.status = fits[i] ? 'waiting' : 'overBatch';
+    item.reason = fits[i] ? undefined : `A batch can hold ${LIMITS.batchPixels / 1e6} million pixels in total.`;
+  });
+}
+
+const pixelsOf = (list) => list.reduce((sum, i) => sum + (i.status === 'overBatch' ? 0 : i.pixels), 0);
+
+// The page took over from the worker, so the limit for one image is lower now. Images that were not
+// checked yet get their places again, in order. Some that did not fit before may fit now.
+function planAgain() {
+  for (const item of items) if (item.file) item.pixels = cost(item.pixels);
+  const open = items.filter((i) => i.file && (i.status === 'waiting' || i.status === 'overBatch'));
+  giveRoom(open, pixelsOf(items.filter((i) => !open.includes(i))));
+  open.forEach(refresh);
+}
+
+// Every added file takes one of the 20 places, in order, also when it does not fit by size.
+function addFiles(files, pasted = false, before = clears) {
+  const list = [...files];
+  if (!list.length) return;
+  adding = adding.then(async () => {
+    await startWorker(); // the pixel limit depends on where the work is done
+    if (clears !== before) return;
+    const places = Math.max(0, LIMITS.batchFiles - items.length);
+    const fresh = list.slice(0, Math.max(0, MAX_ROWS - items.length))
+      .map((file) => ({ id: nextId++, name: nameOf(file), file, pasted, status: 'waiting', pixels: 0 }));
+    await Promise.all(fresh.slice(0, places).map(async (item) => {
+      if (item.file.size > LIMITS.fileBytes) return;
+      item.pixels = await item.file.slice(0, 64).arrayBuffer().then((b) => peekPixels(new Uint8Array(b), LIMITS.pixels), () => 0);
+    }));
+    if (clears !== before) return; // cleared while the sizes were read
+    // From here on nothing waits, so the mode cannot change between the plan and the list.
+    for (const item of fresh) item.pixels = cost(item.pixels);
+    giveRoom(fresh.slice(0, places), pixelsOf(items));
+    for (const item of fresh.slice(places)) {
+      item.status = 'overBatch';
+      item.reason = `A batch can hold ${LIMITS.batchFiles} images. Clear the list to check more.`;
+      item.file = null;
+    }
+    for (const item of fresh) {
+      items.push(item);
+      attempt(renderRow, item);
+    }
+    const rest = list.slice(fresh.length);
+    notListed += rest.length;
+    unlisted.push(...rest.slice(0, MAX_NAMES - unlisted.length).map(nameOf));
+    document.body.classList.add('has-files');
+    $('results').hidden = false;
+    if (fresh.length && (!selected || pasted)) select(fresh[0]);
+    attempt(renderSummary);
+    run();
+  }).catch(() => {});
+}
+
+let notListed = 0;
+const unlisted = []; // names of the files counted in notListed, up to MAX_NAMES
+
+function clearAll() {
+  for (const item of items) item.preview?.close?.();
+  items.length = 0;
+  selected = null;
+  notListed = 0;
+  unlisted.length = 0;
+  clears += 1;
+  // Drop the running check. The queue loop sees that its item is gone and moves on.
+  stopCheck?.('');
+  $('rows').replaceChildren();
+  $('detail-text').replaceChildren();
+  $('preview').width = 1;
+  $('preview').height = 1;
+  $('results').hidden = true;
+  document.body.classList.remove('has-files');
+  $('pick').focus();
+}
+
+// ---- Rendering ----
+
+function verdict(item) {
+  if (item.status !== 'done') return STATUS_TEXT[item.status];
+  if (item.unverified) return 'Not verified';
+  return item.result.transparent ? 'Transparent pixels found' : 'No transparent pixels';
+}
+
+function tone(item) {
+  if (item.status === 'waiting' || item.status === 'working') return 'busy';
+  if (item.status !== 'done') return 'error';
+  if (item.unverified) return 'unverified'; // the plain dot, neither clear nor solid
+  return item.result.transparent ? 'clear' : 'solid';
+}
+
+function el(name, className, text) {
+  const node = document.createElement(name);
+  if (className) node.className = className;
+  if (text !== undefined) node.textContent = text;
+  return node;
+}
+
+function renderRow(item) {
+  let row = $(`row-${item.id}`);
+  if (!row) {
+    row = el('button', 'row');
+    row.id = `row-${item.id}`;
+    row.type = 'button';
+    row.addEventListener('click', () => select(item));
+    row.append(el('span', 'dot'), el('span', 'row-name', item.name), el('span', 'row-state'));
+    row.title = item.name;
+    const li = el('li');
+    li.append(row);
+    $('rows').append(li);
+  }
+  row.dataset.tone = tone(item);
+  row.setAttribute('aria-pressed', String(item === selected));
+  row.querySelector('.row-state').textContent = verdict(item);
+}
+
+function select(item) {
+  const old = selected;
+  selected = item;
+  if (old && items.includes(old)) attempt(renderRow, old);
+  attempt(renderRow, item);
+  showDetail();
+}
+
+function renderSummary() {
+  const finished = items.filter((i) => !['waiting', 'working'].includes(i.status));
+  const unsure = items.filter((i) => i.unverified).length;
+  $('summary').textContent = `${finished.length} of ${items.length} finished${unsure ? `, ${unsure} not verified` : ''}${notListed ? `, ${notListed} more files not listed` : ''}`;
+  $('export').disabled = finished.length !== items.length;
+}
+
+function fact(label, value, note) {
+  const box = el('div', 'fact');
+  box.append(el('dt', '', label), el('dd', '', value));
+  if (note) box.querySelector('dd').append(el('small', '', note));
+  return box;
+}
+
+const HINTS = {
+  checker: {
+    title: 'Painted checkerboard',
+    possible: (r) => `Possible. A regular gray pattern repeats about every ${r.cell * 2} pixels near the border. Look at the preview: if the squares stay on every background, they are part of the image.`,
+    none: () => 'No sign found. This does not prove there is none.',
+  },
+  edge: {
+    title: 'Pale edge',
+    possible: (r) => `Possible. About ${Math.round(r.share * 100)}% of the edge points we sampled are paler than the area inside. Look at the preview on black or magenta.`,
+    none: (r) => r.reason || 'No sign found. This does not prove there is none.',
+  },
+};
+
+function hint(kind, data) {
+  const box = el('div', 'hint');
+  box.dataset.state = data.state;
+  box.dataset.hint = kind;
+  const words = data.state === 'unsure' ? `Cannot tell. ${data.reason}` : HINTS[kind][data.state](data);
+  box.append(el('h4', '', HINTS[kind].title), el('p', '', words));
+  return box;
+}
+
+function renderDetail() {
+  const item = selected;
+  const box = $('detail-text');
+  box.replaceChildren();
+  $('detail').dataset.tone = tone(item);
+  $('detail-name').textContent = item.name;
+  $('detail-verdict').textContent = item.status === 'done' && !item.unverified
+    ? (item.result.transparent ? 'Transparent pixels found after decoding' : 'No transparent pixels found after decoding')
+    : verdict(item);
+  drawStage(item);
+  if (item.pasted) box.append(el('p', 'note', 'This is the image your clipboard supplied. It can differ from the original file.'));
+  if (item.status !== 'done') {
+    if (item.reason) box.append(el('p', 'reason', item.reason));
+    return;
+  }
+  const r = item.result;
+  const total = r.width * r.height;
+  const share = (n) => {
+    if (n === 0 || n === total) return `${n ? 100 : 0}%`;
+    const p = (n / total) * 100;
+    if (p < 0.01) return 'under 0.01%';
+    return p > 99.99 ? 'over 99.99%' : `${p.toFixed(2)}%`;
+  };
+  if (item.depth === 16) {
+    box.append(el('p', 'note', 'This is a 16-bit image and the browser reduced it to 8 bits. Pixels just below full opacity can count as opaque, so both the counts and the answer above can differ from the original file.'));
+  }
+  if (item.unverified) {
+    box.append(el('p', 'note', 'This browser opened a damaged WebP test file without reporting an error. So we cannot tell if your WebP is damaged inside. If it is, the counts below may be wrong. You can check the file in another browser.'));
+  }
+  const bar = el('div', 'bar');
+  bar.setAttribute('aria-hidden', 'true');
+  for (const [name, n] of [['clear', r.clear], ['semi', r.semi], ['opaque', r.opaque]]) {
+    if (n) {
+      const part = el('i', name);
+      part.style.flexGrow = String(Math.max(n / total, 0.006));
+      bar.append(part);
+    }
+  }
+  const facts = el('dl', 'facts');
+  facts.append(
+    fact('Fully transparent', number(r.clear), share(r.clear)),
+    fact('Partly transparent', number(r.semi), share(r.semi)),
+    fact('Opaque', number(r.opaque), share(r.opaque)),
+    fact('Lowest alpha', `${r.minAlpha}`, 'of 255'),
+    fact('Image', `${r.width} × ${r.height}`, item.format),
+    fact('Visible area', r.bounds ? `${r.bounds.width} × ${r.bounds.height}` : 'none', r.bounds ? `from ${r.bounds.left}, ${r.bounds.top}` : ''),
+  );
+  const hints = el('div', 'hints');
+  hints.append(el('h3', '', 'Things to check by eye'), hint('checker', r.checker),
+    // "No transparent area" is an answer too, so an image that is not verified gets the neutral words.
+    hint('edge', item.unverified && !r.transparent ? { state: 'none' } : r.edge));
+  box.append(bar, facts);
+  if (!r.transparent && !item.unverified) {
+    const next = el('p', 'next');
+    const link = el('a', '', 'Make the background transparent on image2ai.cloud');
+    link.href = LINK;
+    link.target = '_blank';
+    link.rel = 'noopener';
+    next.append(link, el('span', '', 'An AI tool from the same team. You upload the image there.'));
+    box.append(next);
+  }
+  box.append(hints);
+}
+
+function drawStage(item) {
+  const canvas = $('preview');
+  const image = item.preview;
+  let drawn = false;
+  if (image) {
+    try {
+      canvas.width = image.width;
+      canvas.height = image.height;
+      canvas.getContext('2d').drawImage(image, 0, 0);
+      canvas.setAttribute('aria-label', `Preview of ${item.name}`);
+      drawn = true;
+    } catch { /* the text below says so, and the counts stay */ }
+  }
+  canvas.hidden = !drawn;
+  $('stage-text').hidden = drawn;
+  $('stage-text').textContent = { waiting: 'Checking…', working: 'Checking…', done: 'Preview unavailable' }[item.status] || 'No preview';
+}
+
+function setBackground(name) {
+  $('stage').dataset.bg = name;
+  for (const button of document.querySelectorAll('[data-set-bg]')) {
+    button.setAttribute('aria-pressed', String(button.dataset.setBg === name));
+  }
+}
+
+function exportCsv() {
+  const url = URL.createObjectURL(new Blob([toCsv(items, unlisted, notListed - unlisted.length)], { type: 'text/csv;charset=utf-8' }));
+  const link = el('a');
+  link.href = url;
+  link.download = 'transparency-check.csv';
+  link.click();
+  setTimeout(() => URL.revokeObjectURL(url), 10000);
+}
+
+// ---- Samples, drawn here so nothing is downloaded ----
+
+function sampleFile(name, paint) {
+  return new Promise((resolve) => {
+    const canvas = document.createElement('canvas');
+    canvas.width = 600;
+    canvas.height = 600;
+    paint(canvas.getContext('2d'));
+    canvas.toBlob((blob) => resolve(new File([blob], name, { type: 'image/png' })), 'image/png');
+  });
+}
+
+function paintMug(c, halo) {
+  const shape = (grow) => {
+    c.beginPath();
+    c.roundRect(170 - grow, 170 - grow, 220 + grow * 2, 260 + grow * 2, 34 + grow);
+    c.fill();
+    c.beginPath();
+    c.arc(400, 290, 62, 0, Math.PI * 2);
+    c.lineWidth = 30 + grow * 2;
+    c.stroke();
+  };
+  if (halo) {
+    c.fillStyle = '#f4f4f2';
+    c.strokeStyle = '#f4f4f2';
+    shape(5);
+  }
+  c.fillStyle = '#1f5f8b';
+  c.strokeStyle = '#1f5f8b';
+  shape(0);
+  c.fillStyle = '#f2b33d';
+  c.fillRect(170, 270, 220, 44);
+}
+
+async function addSamples() {
+  const before = clears;
+  addFiles(await Promise.all([
+    sampleFile('sample-painted-checkerboard.png', (c) => {
+      for (let y = 0; y < 600; y += 20) {
+        for (let x = 0; x < 600; x += 20) {
+          c.fillStyle = (x + y) % 40 ? '#cfcfcf' : '#ffffff';
+          c.fillRect(x, y, 20, 20);
+        }
+      }
+      paintMug(c, false);
+    }),
+    sampleFile('sample-clean-cutout.png', (c) => paintMug(c, false)),
+    sampleFile('sample-pale-edge.png', (c) => paintMug(c, true)),
+  ]), false, before);
+}
+
+// ---- Events ----
+
+$('pick').addEventListener('click', () => $('file').click());
+$('file').addEventListener('change', (event) => {
+  addFiles(event.target.files);
+  event.target.value = '';
+});
+$('samples').addEventListener('click', addSamples);
+$('export').addEventListener('click', exportCsv);
+$('clear').addEventListener('click', clearAll);
+for (const button of document.querySelectorAll('[data-set-bg]')) {
+  button.addEventListener('click', () => setBackground(button.dataset.setBg));
+}
+document.addEventListener('paste', (event) => {
+  const files = [...(event.clipboardData?.files || [])];
+  if (files.length) {
+    event.preventDefault();
+    addFiles(files, true);
+  }
+});
+let depth = 0;
+document.addEventListener('dragenter', (event) => {
+  if (![...(event.dataTransfer?.types || [])].includes('Files')) return;
+  depth += 1;
+  document.body.classList.add('dragging');
+});
+document.addEventListener('dragleave', () => {
+  depth = Math.max(0, depth - 1);
+  if (!depth) document.body.classList.remove('dragging');
+});
+document.addEventListener('dragover', (event) => event.preventDefault());
+document.addEventListener('drop', (event) => {
+  event.preventDefault();
+  depth = 0;
+  document.body.classList.remove('dragging');
+  addFiles(event.dataTransfer?.files || []);
+});
+</script>
+</body>
+</html>
